@@ -1,4 +1,63 @@
 <!doctype html>
-<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Clio Garage</title>
-<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#14110f;color:#f2ead3;font:600 18px/1.5 system-ui,sans-serif;text-align:center;padding:24px;box-sizing:border-box}</style></head>
-<body><p>Clio Garage<br>Pagina in preparazione.</p></body></html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<!-- la pagina non può collegarsi a niente: i dati letti dal QR restano sul telefono -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data: blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#050a16">
+<meta name="format-detection" content="telephone=no">
+<title>Storico della Clio</title>
+<link rel="icon" type="image/png" href="icona.png">
+<link rel="stylesheet" href="pagina.css?v=1">
+</head>
+<body>
+<header class="testa">
+  <div class="dentro">
+    <p class="marca"><i class="righe" aria-hidden="true"></i>CLIO GARAGE</p>
+    <h1 id="nome">Storico della Clio</h1>
+    <p id="modello" class="mod">&nbsp;</p>
+    <div id="riga" class="riga nascosto"><span id="odo" class="odo" role="img"></span><span id="targa" class="targa nascosto"></span></div>
+  </div>
+</header>
+<main class="dentro">
+  <p id="avviso" class="avviso nascosto" role="status"></p>
+  <section id="carte" class="carte" aria-label="I due PDF">
+    <article class="carta" id="c-completo">
+      <button class="foglio" type="button" disabled aria-label="Sfoglia il PDF completo"><canvas width="2" height="3"></canvas><span class="sfoglia">Sfoglia</span></button>
+      <div class="testo">
+        <h2>PDF completo</h2>
+        <p class="meta">Preparo il file…</p>
+        <p class="cosa">Tutto sull'auto: tagliandi, stato dei componenti, scadenze, spese, consumi e ogni intervento.</p>
+      </div>
+      <div class="tasti"><a class="tasto pieno spento" aria-disabled="true">Scarica</a><button class="tasto condividi nascosto" type="button">Condividi</button></div>
+    </article>
+    <article class="carta" id="c-breve">
+      <button class="foglio" type="button" disabled aria-label="Sfoglia il PDF breve"><canvas width="2" height="3"></canvas><span class="sfoglia">Sfoglia</span></button>
+      <div class="testo">
+        <h2>PDF breve</h2>
+        <p class="meta">Preparo il file…</p>
+        <p class="cosa">L'essenziale in due pagine: date dei tagliandi, chilometri, scadenze e ultimi interventi.</p>
+      </div>
+      <div class="tasti"><a class="tasto pieno spento" aria-disabled="true">Scarica</a><button class="tasto condividi nascosto" type="button">Condividi</button></div>
+    </article>
+  </section>
+  <section id="sintesi" class="sintesi nascosto" aria-label="In sintesi"></section>
+  <p class="nota" id="nota">I dati sono scritti dentro il QR, non su internet: questa pagina li legge sul tuo telefono e non li invia a nessuno.</p>
+  <p class="nota piccola">Clio Garage è un progetto personale, non collegato a Renault.</p>
+</main>
+<div id="visore" class="visore nascosto" role="dialog" aria-modal="true" aria-label="Pagine del PDF">
+  <div class="barra"><button type="button" id="v-chiudi" class="tasto">Chiudi</button><b id="v-titolo"></b><a id="v-scarica" class="tasto pieno">Scarica</a></div>
+  <div id="v-pagine" class="pagine" tabindex="0"></div>
+</div>
+<noscript><p class="avviso" style="margin:16px">Per creare i PDF serve JavaScript: attivalo nel browser e ricarica la pagina.</p></noscript>
+<script defer src="rap_dati.js?v=1"></script>
+<script defer src="rap_base.js?v=1"></script>
+<script defer src="rap_pdf.js?v=1"></script>
+<script defer src="rap_pagine.js?v=1"></script>
+<script defer src="rap_codice.js?v=1"></script>
+<script defer src="pagina.js?v=1"></script>
+</body>
+</html>
