@@ -154,7 +154,6 @@ const RPT = (() => {
     if (iv[1]) { s.dueD = addM(last.d, iv[1]); s.leftD = dn(s.dueD) - D.tn; s.qd = (D.tn - dn(last.d)) / Math.max(1, dn(s.dueD) - dn(last.d)); q.push(s.qd); ds.push(s.dueD); }
     if (!q.length) return s; s.q = Math.max(...q); s.est = ds.sort()[0]; s.s = s.q >= 1 ? 'scaduto' : s.q >= .85 ? 'presto' : 'ok'; return s;
   }
-  const STX = { ok: 'In regola', presto: 'In scadenza', scaduto: 'Da fare', unknown: 'Nessun dato' };
   function quando(s, br) { // quanto manca, nella misura che scade prima; br = forma corta con mese e anno
     if (s.s === 'unknown') return br ? 'nessun dato' : 'mai registrato'; const k = s.qk != null && (s.qd == null || s.qk >= s.qd);
     if (k) return s.leftK >= 0 ? 'tra ' + kmT(s.leftK) : 'superato di ' + kmT(-s.leftK); return (s.leftD >= 0 ? 'entro ' : 'scaduto ') + (br ? s.dueD.slice(5, 7) + '/' + s.dueD.slice(0, 4) : 'il ' + dS(s.dueD));
@@ -178,7 +177,7 @@ const RPT = (() => {
     D.stTag = D.st.find(s => s.c === 'tagliando') || null; D.planTag = R.plan.find(p => p.c === 'tagliando') || null;
     // prossimi 12 mesi: programmi e scadenze stimate
     const lim = addM(R.gen, 12), costo = c => { const r = R.rec.filter(x => x.c === c && x.e > 0 && (!RESET[c] || RESET[c](x.f))).sort((a, b) => b.d.localeCompare(a.d))[0]; return r ? r.e : null; }; D.next = [];
-    D.st.forEach(s => { if (s.est && s.est <= lim && !R.plan.some(p => p.c === s.c)) D.next.push({ c: s.c, t: nome(s.c), d: s.est, s: s.s, x: quando(s), e: costo(s.c), late: s.s === 'scaduto' }); }); R.plan.filter(p => p.d <= lim).forEach(p => D.next.push({ c: p.c, t: clean(p.t) || nome(p.c), d: p.d, s: p.d < R.gen ? 'scaduto' : 'ok', x: ['in programma', p.k ? 'a ' + kmT(p.k) : '', clean(p.n)].filter(Boolean).join(' · '), e: !clean(p.t) || [nome(p.c), cat(p.c).n].includes(clean(p.t)) ? costo(p.c) : null, late: p.d < R.gen, plan: true })); D.next.sort((a, b) => a.d.localeCompare(b.d));
+    D.st.forEach(s => { if (s.est && s.est <= lim && !R.plan.some(p => p.c === s.c)) D.next.push({ c: s.c, t: nome(s.c), d: s.est, s: s.s, x: quando(s), e: costo(s.c), late: s.s === 'scaduto', stima: s.est !== s.dueD }); }); R.plan.filter(p => p.d <= lim).forEach(p => D.next.push({ c: p.c, t: clean(p.t) || nome(p.c), d: p.d, s: p.d < R.gen ? 'scaduto' : 'ok', x: ['in programma', p.k ? 'a ' + kmT(p.k) : '', clean(p.n)].filter(Boolean).join(' · '), e: !clean(p.t) || [nome(p.c), cat(p.c).n].includes(clean(p.t)) ? costo(p.c) : null, late: p.d < R.gen, plan: true })); D.next.sort((a, b) => a.d.localeCompare(b.d));
     const W = R.rec.filter(r => r.e > 0); D.cost = null; if (R.oc && W.length) { const y = {}, c = {}; W.forEach(r => { const k = +r.d.slice(0, 4); y[k] = (y[k] || 0) + r.e; c[r.c] = (c[r.c] || 0) + r.e; }); const ys = Object.keys(y).map(Number), a = Math.max(Math.min(...ys), +R.gen.slice(0, 4) - 40), b = Math.max(...ys), yy = []; for (let k = a; k <= b; k++) yy.push([k, y[k] || 0]); const tot = sum(W, r => r.e), P0 = punti(R).filter(p => p[1] > 0), span = P0.length ? R.km - Math.min(...P0.map(p => p[1])) : 0, giorni = Math.max(365, D.tn - dn(W.map(r => r.d).sort()[0])); D.cost = { tot, n: W.length, yy, cc: Object.entries(c).sort((p, q) => q[1] - p[1]), k100: span > 500 ? tot / span * 100 : null, anno: tot / giorni * 365, diy: sum(W.filter(r => r.w === 'Fai da te'), r => r.e), man: sum(W.filter(r => cat(r.c).g !== 'Scadenze'), r => r.e), y: y[+R.gen.slice(0, 4)] || 0, ma: W.slice().sort((p, q) => q.e - p.e)[0] }; }
     D.fs = R.fs || (R.fuel && R.fuel.length ? pieni(R.fuel) : null); D.fills = R.fuel && R.fuel.length ? R.fuel : null;
     D.war = D.rec.filter(r => r.g && r.g >= R.gen).sort((a, b) => a.g.localeCompare(b.g)); D.diy = D.rec.filter(r => r.w === 'Fai da te').length; return D;
@@ -198,6 +197,6 @@ const RPT = (() => {
   }
   const chi = r => { const s = clean(r.s), w = clean(r.w); return r.w === 'Fai da te' ? 'Fai da te' : s || w; };
 
-  return { PW, PH, MX, CW, TOP, BOT, K, MES, MS, Foglio, collect, calc, clean, tw, ell, fit, wrap, rr, circ, poly, nI, nD, kmT, eur, eur0, dn, di, addM, dS, dL, dM, dMM, mesi, plur, cl, sum, nome, cat, tit, det, chi, olio, un, quando, STX, punti, pieni, fm };
+  return { PW, PH, MX, CW, TOP, BOT, K, MES, MS, Foglio, collect, calc, clean, tw, ell, fit, wrap, rr, circ, poly, nI, nD, kmT, eur, eur0, dn, di, addM, dS, dL, dM, dMM, mesi, plur, cl, sum, nome, cat, tit, det, chi, olio, un, quando, punti, pieni, fm };
 })();
 if (typeof module !== 'undefined') module.exports = RPT;
