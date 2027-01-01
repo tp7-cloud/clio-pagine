@@ -25,6 +25,7 @@ const RPT = (() => {
   const di = n => new Date(n * 864e5).toISOString().slice(0, 10);
   const addM = (s, n) => { const a = s.split('-').map(Number), m = a[0] * 12 + a[1] - 1 + n, y = Math.floor(m / 12), mm = m - y * 12, last = new Date(Date.UTC(y, mm + 1, 0)).getUTCDate(); return String(y).padStart(4, '0') + '-' + String(mm + 1).padStart(2, '0') + '-' + String(Math.min(a[2], last)).padStart(2, '0'); };
   const dS = s => s ? s.slice(8, 10) + '/' + s.slice(5, 7) + '/' + s.slice(0, 4) : '—';
+  const aD = (a, s) => /^(0?8|11)(\D|$)/.test(s) ? { il: 'l\'', del: 'dell\'', al: 'all\'' }[a] + s : a + ' ' + s; // il 7/3, l'8/3, dell'11/3
   const dL = s => +s.slice(8, 10) + ' ' + MES[+s.slice(5, 7) - 1] + ' ' + s.slice(0, 4), dM = s => MS[+s.slice(5, 7) - 1] + ' ' + s.slice(0, 4), dMM = s => MES[+s.slice(5, 7) - 1] + ' ' + s.slice(0, 4);
   const mesi = (a, b) => (dn(b) - dn(a)) / 30.44, plur = (n, s, p) => nI(n) + ' ' + (n === 1 ? s : p);
   const locale = t => { const d = new Date(t); return isNaN(d) ? '2000-01-01' : d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }; // giorno secondo l'orologio del telefono
@@ -128,12 +129,18 @@ const RPT = (() => {
   }
 
   /* ---------------- dal salvataggio dell'app ai dati del rapporto ---------------- */
-  /* o: { gen data, cost, ids, diario, wear } */
+  /* misure sui pezzi: [nome, unità, tipo: 0 si consuma, 1 controllo, 2 pressione]. L'ordine fa parte del formato 2 dei QR: si può solo aggiungere in fondo.
+     I valori di riferimento (a = da nuovo o minimo, b = limite o massimo) viaggiano con i dati, qui non ci sono */
+  const MT = { past: ['Pastiglie anteriori', 'mm', 0], disc: ['Dischi anteriori', 'mm', 0], ond: ['Oscillazione del disco', 'mm', 1], gana: ['Ganasce posteriori', 'mm', 0], tamb: ['Tamburi posteriori', 'mm', 0], fman: ['Corsa del freno a mano', 'tacche', 1], acqua: ['Acqua nel liquido freni', '%', 0], gomA: ['Battistrada davanti', 'mm', 0], gomP: ['Battistrada dietro', 'mm', 0], preA: ['Pressione davanti', 'bar', 2], preP: ['Pressione dietro', 'bar', 2], vbat: ['Batteria a riposo', 'V', 0], vavv: ['Batteria in avviamento', 'V', 0], vric: ['Ricarica a motore acceso', 'V', 1], gvA: ['Gioco valvole aspirazione', 'mm', 1], gvS: ['Gioco valvole scarico', 'mm', 1], polM: ['Pressione olio al minimo', 'bar', 1], polG: ['Pressione olio a 3.500 giri', 'bar', 1], antig: ['Protezione antigelo', '°C', 1] };
+  const nM = v => { const a = String(Math.round(v * 100) / 100).split('.')[1]; return nD(v, a ? a.length : 0); }, misU = m => MT[m.k][1] === '%' ? '%' : ' ' + MT[m.k][1], misT = (m, v) => MT[m.k] ? nM(v == null ? m.v : v) + misU(m) : '', misL = m => { const { a, b } = m, u = misU(m); return a == null && b == null ? '' : MT[m.k][2] === 0 ? nM(a) + ' · ' + nM(b) + u : b == null || a === b ? nM(a) + u : a == null ? (b < 0 ? 'almeno ' : 'massimo ') + nM(b) + u : 'fra ' + nM(a) + ' e ' + nM(b) + u; }; // valore da nuovo e limite, oppure valori ammessi
+
+  /* o: { gen data, cost, ids, diario, wear, rate ritmo in km al giorno calcolato dall'app, sus rifornimenti con numeri che non tornano, oggi km stimati di oggi,
+     ds date calcolate dall'app { categoria: [data, quota di usura su 1000, km rimasti, posizione della misura] }, mis ultime misure [{ k, d, km, v, s stato, e data prevista, a e b riferimenti }] } */
   function collect(S, o) {
     const c = S.car || {}, gen = o.gen, num = v => { const n = +v; return v == null || v === '' || !isFinite(n) ? null : n; }, iso = /^\d{4}-\d\d-\d\d$/;
     const pos = v => { const n = num(v); return n != null && n > 0 ? n : null; };
     const rec = (S.records || []).filter(r => r && iso.test(r.date || '')).map(r => { const f = {}; Object.keys(r.f || {}).forEach(k => { const v = r.f[k]; if (v === true || (v !== false && v != null && String(v).trim() !== '' && !(!o.ids && k === 'polizza'))) f[k] = v === true ? true : String(v); }); return { c: RPD.cats[r.cat] ? r.cat : 'altro', d: r.date, k: num(r.km) != null && r.km !== '' && +r.km >= 0 ? Math.round(+r.km) : null, e: o.cost ? pos(r.cost) : null, w: r.where || '', s: r.shop || '', g: iso.test(r.warranty || '') ? r.warranty : '', n: r.notes || '', f }; });
-    const fuel = (S.fuel || []).filter(f => f && iso.test(f.date || '')).slice().sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')) || (a.km || 0) - (b.km || 0)).map(f => ({ d: f.date, k: pos(f.km), l: pos(f.liters), e: o.cost ? pos(f.total) : null, p: o.cost ? pos(f.price) : null, full: !!f.full, st: f.station || '' }));
+    const fuel = (S.fuel || []).filter(f => f && iso.test(f.date || '')).slice().sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')) || (a.km || 0) - (b.km || 0)).map(f => ({ d: f.date, k: pos(f.km), l: pos(f.liters), e: o.cost ? pos(f.total) : null, p: o.cost ? pos(f.price) : null, full: !!f.full, st: f.station || '', ...(o.sus && o.sus[f.id] ? { x: 1 } : {}) }));
     const kp = (S.kmLog || []).filter(k => k && iso.test(k.date || '') && num(k.km) != null).map(k => [k.date, Math.round(+k.km)]); if (+c.kmInit) kp.push([iso.test(c.kmInitDate || '') ? c.kmInitDate : String(S.created || gen).slice(0, 10), Math.round(+c.kmInit)]);
     const R = { v: 1, gen, src: 'app', oc: !!o.cost, oi: !!o.ids, car: { nome: c.nome || 'La mia Clio', modello: c.modello || '', anno: c.anno || '', colore: c.colore || '', targa: o.ids ? c.targa || '' : '', telaio: o.ids ? c.telaio || '' : '', imm: iso.test(c.immatricolazione || '') ? c.immatricolazione : '', gomme: c.gomme || '', olio: c.olio || '', tank: num(S.settings && S.settings.tank) || 0 }, kp: kp.sort((a, b) => a[0].localeCompare(b[0]) || a[1] - b[1]), iv: {}, rec, fuel, plan: [], note: [], wear: o.wear || null };
     Object.keys(RPD.cats).forEach(k => { const v = (S.intervals || {})[k]; if (v && v.on && (+v.km || +v.m)) R.iv[k] = [+v.km || 0, +v.m || 0]; });
@@ -141,26 +148,34 @@ const RPT = (() => {
     if (o.diario) R.note = (S.notes || []).filter(n => n && n.ts && !n.trip).map(n => ({ d: iso.test(n.day || '') ? n.day : locale(n.ts), t: n.title || '', x: n.text || '', g: n.tag || '' })).sort((a, b) => b.d.localeCompare(a.d));
     const P = punti(R); R.km = P.reduce((m, p) => Math.max(m, p[1]), 0); R.rate = 0;
     if (P.length >= 2) { const a = P[0], b = P.reduce((m, x) => x[1] >= m[1] ? x : m, P[0]), g = dn(b[0]) - dn(a[0]); if (g >= 20 && b[1] > a[1]) R.rate = (b[1] - a[1]) / g; }
-    if (!R.rate) R.rate = Math.max(1, ((S.settings && +S.settings.kmYear) || 10000) / 365); return R;
+    if (!R.rate) R.rate = Math.max(1, ((S.settings && +S.settings.kmYear) || 10000) / 365); if (o.rate > 0) R.rate = o.rate; if (o.oggi > R.km) R.kmN = Math.round(o.oggi); if (o.ds) R.ds = o.ds; if (o.mis && o.mis.length) R.mis = o.mis.filter(m => MT[m.k]); return R;
   }
   function punti(R) { const P = R.kp.slice(); R.rec.forEach(r => { if (r.k) P.push([r.d, r.k]); }); (R.fuel || []).forEach(f => { if (f.k) P.push([f.d, f.k]); }); return P.sort((a, b) => a[0].localeCompare(b[0]) || a[1] - b[1]); }
 
+  function oggi(R, tn) { if (R.kmN) return R.kmN; // km stimati per oggi: ultima lettura credibile più il ritmo attuale, come nell'app; se la data dell'ultima lettura manca, i km letti
+    const by = {}; punti(R).forEach(p => { by[p[0]] = Math.max(by[p[0]] || 0, p[1]); }); const P = Object.keys(by).sort().map(d => [d, by[d]]), T = [], pr = []; if (!P.some(p => p[1] === R.km)) return R.km;
+    P.forEach((p, i) => { let l = 0, h = T.length; while (l < h) { const m = (l + h) >> 1; if (P[T[m]][1] <= p[1]) l = m + 1; else h = m; } pr[i] = l ? T[l - 1] : -1; T[l] = i; }); const u = P[T[T.length - 1]]; return Math.max(R.km, Math.round(u[1] + R.rate * Math.max(0, tn - dn(u[0]))));
+  }
+
   /* ---------------- conti ---------------- */
-  const RESET = { refrigerante: f => f.op === 'Sostituzione completa', pneumatici: f => f.op === 'Montaggio gomme nuove' };
+  const RESET = { refrigerante: f => f.op === 'Sostituzione completa', pneumatici: f => f.op === 'Montaggio gomme nuove', batteria: f => !f.tensione || !!(f.marca || f.modello || f.ah || f.cca) };
   const fatto = (r, c) => (r.c === c && (!RESET[c] || RESET[c](r.f))) || (c === 'filtri' && r.c === 'tagliando' && !!r.f.f_aria && !!r.f.f_abit); // i filtri cambiati con il tagliando contano
   function stato(R, D, c) { // stessa regola dell'app: scade prima chi arriva prima fra km e mesi
-    const iv = R.iv[c]; if (!iv) return null; const last = R.rec.filter(r => fatto(r, c)).sort((a, b) => b.d.localeCompare(a.d) || (b.k || 0) - (a.k || 0))[0], s = { c, iv, last, q: 0, s: 'unknown' }; if (!last) return s;
-    const q = [], ds = []; if (iv[0] && last.k) { s.dueK = last.k + iv[0]; s.leftK = s.dueK - R.km; s.qk = (R.km - last.k) / iv[0]; q.push(s.qk); ds.push(di(D.tn + Math.max(0, Math.round(s.leftK / R.rate)))); }
+    const iv = R.iv[c]; if (!iv) return null; const last = R.rec.filter(r => fatto(r, c)).sort((a, b) => b.d.localeCompare(a.d) || (b.k || 0) - (a.k || 0))[0], s = { c, iv, last, q: 0, s: 'unknown' }; if (!last) return daApp(R, D, s);
+    const q = [], ds = []; if (iv[0] && last.k) { s.dueK = last.k + iv[0]; s.leftK = s.dueK - D.kmO; s.qk = (D.kmO - last.k) / iv[0]; q.push(s.qk); ds.push(di(D.tn + Math.max(0, Math.min(14600, Math.round(s.leftK / R.rate))))); }
     if (iv[1]) { s.dueD = addM(last.d, iv[1]); s.leftD = dn(s.dueD) - D.tn; s.qd = (D.tn - dn(last.d)) / Math.max(1, dn(s.dueD) - dn(last.d)); q.push(s.qd); ds.push(s.dueD); }
-    if (!q.length) return s; s.q = Math.max(...q); s.est = ds.sort()[0]; s.s = s.q >= 1 ? 'scaduto' : s.q >= .85 ? 'presto' : 'ok'; return s;
+    if (!q.length) return s; s.q = Math.max(...q); s.est = ds.sort()[0]; s.s = s.q >= 1 ? 'scaduto' : s.q >= .85 ? 'presto' : 'ok'; return daApp(R, D, s);
+  }
+  function daApp(R, D, s) { // pezzo misurato: vale la misura; altrimenti la data calcolata dall'app, che tiene conto anche della stagione
+    const x = R.ds && R.ds[s.c], m = x && x[3] != null && R.mis ? R.mis[x[3]] : null; if (!x || (!m && s.s === 'unknown')) return s; s.est = x[0]; if (!m) return s; s.mis = m; s.q = x[1] / 1000; s.s = s.q >= 1 ? 'scaduto' : s.q >= .85 ? 'presto' : 'ok'; if (x[2] != null) { s.qk = s.q; s.leftK = x[2]; s.dueK = D.kmO + x[2]; if (s.qd != null && s.qd >= s.q) s.qk = Math.min(s.qk, s.qd - .001); } else { delete s.qk; delete s.dueK; s.qd = s.q; s.dueD = x[0]; s.leftD = dn(x[0]) - D.tn; } return s;
   }
   function quando(s, br) { // quanto manca, nella misura che scade prima; br = forma corta con mese e anno
     if (s.s === 'unknown') return br ? 'nessun dato' : 'mai registrato'; const k = s.qk != null && (s.qd == null || s.qk >= s.qd);
-    if (k) return s.leftK >= 0 ? 'tra ' + kmT(s.leftK) : 'superato di ' + kmT(-s.leftK); return (s.leftD >= 0 ? 'entro ' : 'scaduto ') + (br ? s.dueD.slice(5, 7) + '/' + s.dueD.slice(0, 4) : 'il ' + dS(s.dueD));
+    if (s.mis && s.s === 'scaduto' && s.mis.s === 'scaduto') return 'limite raggiunto'; if (k) return s.leftK >= 0 ? 'tra ' + kmT(s.leftK) : 'superato di ' + kmT(-s.leftK); return (s.leftD >= 0 ? 'entro ' : 'scaduto ') + (br ? s.dueD.slice(5, 7) + '/' + s.dueD.slice(0, 4) : aD('il', dS(s.dueD)));
   }
   function pieni(F) { // consumo da pieno a pieno, come nell'app
-    const L = F.filter(f => f.k), seg = []; let prev = -1; F.forEach(f => { f.c = null; });
-    L.forEach((f, i) => { if (!f.full) return; if (prev >= 0 && f.k > L[prev].k) { let l = 0, e = 0; for (let j = prev + 1; j <= i; j++) { l += L[j].l || 0; e += L[j].e || 0; } const k = f.k - L[prev].k; if (l > 0 && k > 0 && k < 3000) { f.c = l / k * 100; seg.push({ d: f.d, k, l, e, c: f.c }); } } prev = i; });
+    const seg = []; let prev = -1; F.forEach(f => { f.c = null; }); // contano anche i litri dei rifornimenti senza km; x = numeri che non tornano, restano fuori
+    F.forEach((f, i) => { if (!f.full || !f.k) return; if (prev >= 0 && f.k > F[prev].k && !f.x) { let l = 0, e = 0; for (let j = prev + 1; j <= i; j++) { l += F[j].l || 0; e += F[j].e || 0; } const k = f.k - F[prev].k; if (l > 0 && k > 0 && k < 3000) { f.c = l / k * 100; seg.push({ d: f.d, k, l, e, c: f.c }); } } prev = i; });
     const m = {}, get = d => m[d.slice(0, 7)] = m[d.slice(0, 7)] || { ym: d.slice(0, 7), e: 0, l: 0, n: 0, pe: 0, pl: 0, sk: 0, sl: 0 }; F.forEach(f => { const q = get(f.d); q.e += f.e || 0; q.l += f.l || 0; q.n++; if (f.p && f.l) { q.pe += f.p * f.l; q.pl += f.l; } }); seg.forEach(s => { const q = get(s.d); q.sk += s.k; q.sl += s.l; });
     const sk = sum(seg, s => s.k), sl = sum(seg, s => s.l), pr = F.filter(f => f.p), pl = sum(pr, f => f.l || 0);
     return { n: F.length, tot: sum(F, f => f.e || 0), lit: sum(F, f => f.l || 0), avg: sk ? sl / sk * 100 : null, eurKm: sk ? sum(seg, s => s.e) / sk : null, best: seg.length ? Math.min(...seg.map(s => s.c)) : null, worst: seg.length ? Math.max(...seg.map(s => s.c)) : null, prezzo: pr.length && pl ? sum(pr, f => f.e || 0) / pl : null, ultimo: pr.length ? pr[pr.length - 1].p : null, seg: seg.map(s => [s.d, s.c]), m: Object.values(m).sort((a, b) => a.ym.localeCompare(b.ym)).map(q => ({ ym: q.ym, e: q.e, l: q.l, n: q.n, p: q.pl ? q.pe / q.pl : null, c: q.sk ? q.sl / q.sk * 100 : null })) };
@@ -173,7 +188,7 @@ const RPT = (() => {
     // curva dei km: dalla nascita dell'auto, senza letture all'indietro
     let P = punti(R).filter(p => p[0] >= D.nascita && p[0] <= R.gen); D.kmPt = [[D.nascita, 0]]; P.forEach(p => { const l = D.kmPt[D.kmPt.length - 1]; if (p[1] >= l[1]) { if (p[0] === l[0] && D.kmPt.length > 1) l[1] = p[1]; else D.kmPt.push(p.slice()); } }); if (D.kmPt[D.kmPt.length - 1][0] < R.gen && R.km >= D.kmPt[D.kmPt.length - 1][1]) D.kmPt.push([R.gen, R.km]);
     D.tag = D.rec.filter(r => r.c === 'tagliando').map((r, i, a) => { const p = a[i - 1], iv = R.iv.tagliando || [0, 0], x = { r, n: i + 1 }; if (p) { x.dk = r.k && p.k ? r.k - p.k : null; x.dm = mesi(p.d, r.d); x.ok = (!iv[0] || x.dk == null || x.dk <= iv[0] * 1.05) && (!iv[1] || x.dm <= iv[1] + .5); } else { const primo = C_.imm && r.d >= C_.imm && (!r.k || r.k <= (iv[0] || 15000) * 1.6) && mesi(C_.imm, r.d) <= (iv[1] || 12) * 1.8; x.dk = primo && r.k ? r.k : null; x.dm = primo ? mesi(C_.imm, r.d) : null; x.ok = null; if (x.dk != null || x.dm != null) x.ok = (!iv[0] || x.dk == null || x.dk <= iv[0] * 1.05) && (!iv[1] || x.dm == null || x.dm <= iv[1] + .5); } return x; });
-    D.st = Object.keys(RPD.cats).map(c => stato(R, D, c)).filter(Boolean); const O = { scaduto: 0, presto: 1, ok: 2, unknown: 3 }; D.stO = D.st.slice().sort((a, b) => O[a.s] - O[b.s] || b.q - a.q); D.cnt = { ok: 0, presto: 0, scaduto: 0, unknown: 0 }; D.st.forEach(s => D.cnt[s.s]++);
+    D.kmO = oggi(R, D.tn); D.mis = (R.mis || []).slice(); D.st = Object.keys(RPD.cats).map(c => stato(R, D, c)).filter(Boolean); const O = { scaduto: 0, presto: 1, ok: 2, unknown: 3 }; D.stO = D.st.slice().sort((a, b) => O[a.s] - O[b.s] || b.q - a.q); D.cnt = { ok: 0, presto: 0, scaduto: 0, unknown: 0 }; D.st.forEach(s => D.cnt[s.s]++);
     D.stTag = D.st.find(s => s.c === 'tagliando') || null; D.planTag = R.plan.find(p => p.c === 'tagliando') || null;
     // prossimi 12 mesi: programmi e scadenze stimate
     const lim = addM(R.gen, 12), costo = c => { const r = R.rec.filter(x => x.c === c && x.e > 0 && (!RESET[c] || RESET[c](x.f))).sort((a, b) => b.d.localeCompare(a.d))[0]; return r ? r.e : null; }; D.next = [];
@@ -197,6 +212,6 @@ const RPT = (() => {
   }
   const chi = r => { const s = clean(r.s), w = clean(r.w); return r.w === 'Fai da te' ? 'Fai da te' : s || w; };
 
-  return { PW, PH, MX, CW, TOP, BOT, K, MES, MS, Foglio, collect, calc, clean, tw, ell, fit, wrap, rr, circ, poly, nI, nD, kmT, eur, eur0, dn, di, addM, dS, dL, dM, dMM, mesi, plur, cl, sum, nome, cat, tit, det, chi, olio, un, quando, punti, pieni, fm };
+  return { PW, PH, MX, CW, TOP, BOT, K, MES, MS, Foglio, collect, calc, clean, tw, ell, fit, wrap, rr, circ, poly, nI, nD, kmT, eur, eur0, dn, di, addM, aD, dS, dL, dM, dMM, mesi, plur, cl, sum, nome, cat, tit, det, chi, olio, un, quando, punti, pieni, fm, MT, misT, misL };
 })();
 if (typeof module !== 'undefined') module.exports = RPT;

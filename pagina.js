@@ -19,7 +19,7 @@
   if (c.targaT) { const t = document.createElement('span'); t.textContent = c.targaT; $('targa').appendChild(t); show($('targa'), true); }
   const q = [['Ultimo tagliando', U ? RPT.dS(U.r.d) : 'non registrato'], ['Prossimo tagliando', s && s.est ? (s.s === 'scaduto' ? 'da fare' : RPT.dMM(D.planTag ? D.planTag.d : s.est)) : '—'], ['Interventi registrati', RPT.nI(D.rec.length)], ['Lavori da fare', D.cnt.scaduto ? RPT.nI(D.cnt.scaduto) : D.st.length > D.cnt.unknown ? 'nessuno' : '—']];
   q.forEach(([a, b]) => { const d = document.createElement('div'), x = document.createElement('span'), y = document.createElement('b'); x.textContent = a; y.textContent = b; d.append(x, y); $('sintesi').appendChild(d); }); show($('sintesi'), true);
-  const eta = RPT.dn(new Date().toISOString().slice(0, 10)) - D.tn; $('nota').textContent = 'Dati al ' + RPT.dL(D.t) + '. Sono scritti dentro il QR, non su internet: questa pagina li legge sul tuo telefono e non li invia a nessuno.'; if (eta > 90) avviso('Questo QR è del ' + RPT.dL(D.t) + ': da allora possono esserci stati altri interventi.');
+  const eta = RPT.dn(new Date().toISOString().slice(0, 10)) - D.tn; $('nota').textContent = 'Dati ' + RPT.aD('al', RPT.dL(D.t)) + '. Sono scritti dentro il QR, non su internet: questa pagina li legge sul tuo telefono e non li invia a nessuno.'; if (eta > 90) avviso('Questo QR è ' + RPT.aD('del', RPT.dL(D.t)) + ': da allora possono esserci stati altri interventi.');
 
   const respiro = () => new Promise(r => setTimeout(r, 30)), F = {};
   await RPDF.prep(); await respiro();
